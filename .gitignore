@@ -9,6 +9,11 @@ lerna-debug.log*
 
 .openidea/*
 
+node_modules/ 
+dist/ 
+.dev.vars 
+.wrangler/
+
 node_modules
 .DS_Store
 dist
