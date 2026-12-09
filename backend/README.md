@@ -1,21 +1,33 @@
-```txt
+# Backend — Student Mini Notes API
+
+API backend berbasis **Hono** yang berjalan di **Cloudflare Workers**.
+
+## Menjalankan
+
+```bash
 npm install
 npm run dev
 ```
 
-```txt
+Server berjalan di `http://127.0.0.1:8787`.
+
+## Endpoint (Progress 1)
+
+| Method | Endpoint       | Keterangan                                  |
+| ------ | -------------- | ------------------------------------------- |
+| GET    | `/`            | Pesan bahwa API berjalan                    |
+| GET    | `/api`         | Daftar endpoint yang tersedia               |
+| GET    | `/api/testing` | Cek koneksi frontend ke backend             |
+| GET    | `/api/notes`   | Data catatan dummy (belum memakai database) |
+
+## Deploy
+
+```bash
 npm run deploy
 ```
 
-[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
+## Generate tipe binding Worker
 
-```txt
+```bash
 npm run cf-typegen
-```
-
-Pass the `CloudflareBindings` as generics when instantiating `Hono`:
-
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: CloudflareBindings }>()
 ```
