@@ -2,8 +2,6 @@
 
 Aplikasi web manajemen catatan dan bookmark perkuliahan berbasis Full-Stack TypeScript, Edge Serverless, dan Cloudflare Architecture.
 
-## 1. Product Requirement Document (PRD)
-
 ### Latar Belakang &amp; Tujuan
 
 Aplikasi ini menyediakan media penyimpanan catatan, jadwal, dan tautan materi kuliah yang ringan dan terpusat bagi mahasiswa.
@@ -13,7 +11,7 @@ Aplikasi ini menyediakan media penyimpanan catatan, jadwal, dan tautan materi ku
 - CRUD Catatan: Menambah, melihat, dan menghapus catatan atau bookmark.
 - Filter &amp; Pencarian: Penyaringan berdasarkan kategori (Tugas, Materi, Zoom, Umum) dan kata kunci.
 
-## 2. Tech Stack
+## Tech Stack
 - Frontend: Vue 3 (Composition API), Tailwind CSS, DaisyUI
 - Backend: Hono.js
 - Runtime &amp; Hosting: Cloudflare Workers (backend) &amp; Vercel (frontend)
@@ -64,7 +62,7 @@ Vite meneruskan seluruh request `/api/*` ke backend melalui proxy. Untuk databas
   - Tambahkan environment variable `VITE_API_BASE_URL` berisi URL Worker, mis. `https://backend.nama-kamu.workers.dev`.
   - Redeploy setiap kali URL backend berubah (Vite membaca env saat build).
 
-## 3. Perancangan Skema Database (Drizzle ORM)
+## Perancangan Skema Database (Drizzle ORM)
 
 ```typescript
 // backend/src/db/schema.ts
