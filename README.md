@@ -24,7 +24,7 @@ backend/   Hono + Cloudflare Workers (API)
 frontend/  Vue 3 + Vite + Tailwind CSS + DaisyUI
 ```
 
-### Endpoint API (Progress 2)
+### Endpoint API
 - `GET /api/testing` — mengecek koneksi frontend ke backend beserta status database D1.
 - `GET /api/notes` — daftar seluruh catatan.
 - `GET /api/notes/:id` — detail satu catatan.
