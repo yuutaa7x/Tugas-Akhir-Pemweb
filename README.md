@@ -100,13 +100,3 @@ export const notesTable = sqliteTable("notes", {
 ```
 
 Migrasi SQL disimpan di `backend/migrations/` dan dibuat ulang dengan `npm run db:generate`. Data awal ada di `backend/seed.sql`.
-
-## 4. Status Pengembangan (Roadmap Tugas Akhir)
-
-- [x] Progress 1: Setup arsitektur Fullstack (Vue 3 + Hono + Cloudflare Workers), konfigurasi CSS murni, dan integrasi API awal (/api/testing &amp; /api/notes dummy).
-- [x] Progress 2: Integrasi database Cloudflare D1 + Drizzle ORM dan fitur CRUD data catatan.
-- [ ] Progress 3: Sistem autentikasi (Login/Register) dan hak akses terproteksi JWT.
-- [ ] Progress 4: Fitur pengelompokan kategori catatan dan pencarian kata kunci reaktif.
-- [ ] Progress 5: Halaman dashboard utama, filter status/kategori, dan penyempurnaan UI/UX.
-- [ ] Tahap 6 (Tugas Akhir): Deployment penuh ke Vercel (frontend) &amp; Cloudflare Workers (backend), pengujian sistem, dan penyusunan laporan Tugas Akhir.
-- [ ] Tahap 7 (Presentasi): Persiapan slide dan demo sidang Tugas Akhir.
