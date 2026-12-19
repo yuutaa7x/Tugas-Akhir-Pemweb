@@ -2,12 +2,15 @@
   "name": "tugas-akhir-pemweb",
   "version": "1.0.0",
   "private": true,
-  "description": "Student Mini Notes & Bookmark App - aplikasi catatan dan bookmark perkuliahan berbasis Vue 3, Hono, dan Cloudflare Workers.",
+  "type": "module",
+  "description": "Student Mini Notes - aplikasi catatan kuliah minimalis berbasis Vue 3, Tailwind CSS, Hono, D1, dan Cloudflare Workers.",
   "scripts": {
-    "dev:frontend": "npm --prefix frontend run dev",
-    "dev:backend": "npm --prefix backend run dev",
-    "build:frontend": "npm --prefix frontend run build",
-    "deploy:backend": "npm --prefix backend run deploy"
+    "dev": "vite",
+    "build": "vite build",
+    "deploy": "npm run build && wrangler deploy",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply student-mini-notes --local --persist-to .cloudflare/state",
+    "db:migrate:remote": "wrangler d1 migrations apply student-mini-notes --remote"
   },
   "repository": {
     "type": "git",
@@ -19,10 +22,37 @@
     "cloudflare-workers",
     "notes"
   ],
-  "author": "",
   "license": "ISC",
   "bugs": {
     "url": "https://github.com/yuutaa7x/Tugas-Akhir-Pemweb/issues"
   },
-  "homepage": "https://github.com/yuutaa7x/Tugas-Akhir-Pemweb#readme"
+  "homepage": "https://github.com/yuutaa7x/Tugas-Akhir-Pemweb#readme",
+  "dependencies": {
+    "@hono/zod-validator": "^0.9.1",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.3",
+    "vue": "^3.5.48",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "cf": "^1.2.0",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.4.3",
+    "workerd": "^1.20261217.1",
+    "wrangler": "^4.176.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261216.1": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20261217.1": true
+  }
 }

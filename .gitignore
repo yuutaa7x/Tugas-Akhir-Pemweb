@@ -7,48 +7,26 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-.openidea/*
-
-node_modules/ 
-dist/ 
-.dev.vars 
-.wrangler/
-
 node_modules
-.DS_Store
 dist
 dist-ssr
-coverage
 *.local
 
-# Environment
-.env
-.env.*
-!.env.example
-
 # Editor directories and files
-.package-lock.json
-.vscode
 .vscode/*
 !.vscode/extensions.json
 .idea
+.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-*.tsbuildinfo
-
-.eslintcache
-
-# Cypress
-/cypress/videos/
-/cypress/screenshots/
-
-# Vitest
-__screenshots__/
-
-# Vite
-*.timestamp-*-*.mjs
-
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/

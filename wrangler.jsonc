@@ -1,0 +1,19 @@
+﻿{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "student-mini-notes",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "student-mini-notes",
+      "database_id": "4dd6c990-65e7-4444-9b3d-65e05c9b793b"
+    }
+  ]
+}
