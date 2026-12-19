@@ -1,100 +1,38 @@
-﻿# Student Mini Notes &amp; Bookmark App
+﻿# Student Mini Notes
 
-Aplikasi web manajemen catatan dan bookmark perkuliahan berbasis Full-Stack TypeScript, Edge Serverless, dan Cloudflare Architecture.
+Aplikasi web catatan kuliah minimalis berbasis Full-Stack TypeScript, Edge Serverless, dan Cloudflare Architecture. Tanpa autentikasi, tanpa kategori, dan tanpa bookmark—buka langsung pakai.
 
-### Latar Belakang &amp; Tujuan
+> **Catatan versi:** Versi konsep sebelumnya (struktur terpisah `frontend/` & `backend/` dengan autentikasi JWT dan kategori) diarsipkan di branch [`old`](../../tree/old).
 
-Aplikasi ini menyediakan media penyimpanan catatan, jadwal, dan tautan materi kuliah yang ringan dan terpusat bagi mahasiswa.
+## Latar Belakang & Tujuan
 
-### Fitur Utama
-- Autentikasi Pengguna: Login dan Registrasi berbasis JWT.
-- CRUD Catatan: Menambah, melihat, dan menghapus catatan atau bookmark.
-- Filter &amp; Pencarian: Penyaringan berdasarkan kategori (Tugas, Materi, Zoom, Umum) dan kata kunci.
+Aplikasi ini menyediakan media mencatat yang ringan, cepat, dan bebas distraksi bagi mahasiswa. Setiap perangkat otomatis memiliki ruang catatannya sendiri tanpa perlu registrasi atau login, dilengkapi fitur backup dan restore untuk memindahkan data antar perangkat.
+
+## Fitur Utama
+
+- **CRUD Catatan:** Menambah, melihat, mengedit, dan menghapus catatan (terisolasi per device melalui header `X-Device-Id`).
+- **Search:** Mencari catatan berdasarkan kata kunci (judul atau isi).
+- **Re-ordering:** Mengubah urutan catatan secara manual dan menyimpan posisinya ke database.
+- **Backup & Restore:** Ekspor seluruh catatan ke file `.json` dan impor kembali dengan mode **merge** (gabung) atau **replace** (timpa).
 
 ## Tech Stack
-- Frontend: Vue 3 (Composition API), Tailwind CSS, DaisyUI
-- Backend: Hono.js
-- Runtime &amp; Hosting: Cloudflare Workers (backend) &amp; Vercel (frontend)
-- Database &amp; ORM: Cloudflare D1 (SQLite Edge) &amp; Drizzle ORM
-- Validasi &amp; Auth: Zod Validator &amp; JWT Auth
 
-### Struktur Proyek
-```txt
-backend/   Hono + Cloudflare Workers (API)
-frontend/  Vue 3 + Vite + Tailwind CSS + DaisyUI
-```
+- **Frontend:** Vue 3 (Composition API), Tailwind CSS
+- **Backend:** Hono.js
+- **Runtime & Hosting:** Cloudflare Workers (1 Worker dengan Static Assets)
+- **Database & ORM:** Cloudflare D1 (SQLite Edge) & Drizzle ORM
+- **Validasi:** Zod Validator
 
-### Endpoint API
-- `GET /api/testing` — mengecek koneksi frontend ke backend beserta status database D1.
-- `GET /api/notes` — daftar seluruh catatan.
-- `GET /api/notes/:id` — detail satu catatan.
-- `POST /api/notes` — menambah catatan baru (divalidasi dengan Zod).
-- `PUT /api/notes/:id` — memperbarui catatan.
-- `DELETE /api/notes/:id` — menghapus catatan.
+## Struktur Proyek (Monorepo — 1 Worker)
 
-### Cara Menjalankan
-```bash
-# 1. siapkan database D1 (sekali saja)
-cd backend
-npm install
-npx wrangler login
-npx wrangler d1 create student-mini-notes
-# salin database_id hasil perintah di atas ke wrangler.jsonc
-npm run db:migrate:local
-npm run db:seed:local
-
-# 2. terminal 1 - backend (http://127.0.0.1:8787)
-npm run dev
-
-# 3. terminal 2 - frontend (http://localhost:5173)
-cd ../frontend
-npm install
-npm run dev
-```
-
-Vite meneruskan seluruh request `/api/*` ke backend melalui proxy. Untuk database D1 versi remote, jalankan `npm run db:migrate:remote` lalu `npm run db:seed:remote` setelah `database_id` diisi.
-
-### Deployment (Opsi A)
-- **Backend** dideploy ke Cloudflare Workers: `cd backend && npm run deploy`.
-- **Frontend** dideploy ke Vercel sebagai static site:
-  - Import repository, set **Root Directory** ke `frontend`.
-  - Framework preset **Vite**, build command `npm run build`, output directory `dist`.
-  - Tambahkan environment variable `VITE_API_BASE_URL` berisi URL Worker, mis. `https://backend.nama-kamu.workers.dev`.
-  - Redeploy setiap kali URL backend berubah (Vite membaca env saat build).
-
-## Perancangan Skema Database (Drizzle ORM)
-
-```typescript
-// backend/src/db/schema.ts
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-
-export const kategoriValues = ["Tugas", "Materi", "Zoom", "Umum"] as const;
-
-export const usersTable = sqliteTable("users", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  nama: text("nama").notNull(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  createdAt: text("created_at")
-    .notNull()
-    .$defaultFn(() => new Date().toISOString()),
-});
-
-export const notesTable = sqliteTable("notes", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id")
-    .notNull()
-    .references(() => usersTable.id, { onDelete: "cascade" }),
-  judul: text("judul").notNull(),
-  isiCatatan: text("isi_catatan").notNull(),
-  kategori: text("kategori", { enum: kategoriValues }).notNull().default("Umum"),
-  createdAt: text("created_at")
-    .notNull()
-    .$defaultFn(() => new Date().toISOString()),
-  updatedAt: text("updated_at")
-    .notNull()
-    .$defaultFn(() => new Date().toISOString()),
-});
-```
-
-Migrasi SQL disimpan di `backend/migrations/` dan dibuat ulang dengan `npm run db:generate`. Data awal ada di `backend/seed.sql`.
+```text
+student-mini-notes/
+├── src/               # Frontend Vue 3 + Tailwind CSS
+├── worker/            # Backend Hono.js + D1 + Drizzle + Zod
+│   ├── index.ts       # Entrypoint Worker (Hono)
+│   └── db/schema.ts   # Skema database Drizzle
+├── migrations/        # Migrasi SQL D1
+├── index.html
+├── vite.config.ts
+├── wrangler.jsonc     # Konfigurasi Worker & Static Assets
+└── package.json
