@@ -6,7 +6,7 @@ defineProps({
   },
   placeholder: {
     type: String,
-    default: 'Cari...'
+    default: 'Cari Catatan...'
   }
 })
 

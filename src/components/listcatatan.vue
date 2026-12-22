@@ -1,17 +1,26 @@
-<script setup>
-defineProps({
-  notes: {
-    type: Array,
-    default: () => []
-  }
-})
+<script setup lang="ts">
+import type { Note } from '../lib/api'
 
-const emit = defineEmits(['delete', 'edit'])
+defineProps<{
+  notes: Note[]
+}>()
+
+const emit = defineEmits<{
+  edit: [note: Note]
+  delete: [id: number]
+}>()
+
+const formatTanggal = (isoString: string) => {
+  return new Date(isoString).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
 </script>
 
 <template>
   <div class="w-full max-w-4xl mx-auto">
-
     <div
       v-if="notes.length > 0"
       class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
@@ -26,18 +35,19 @@ const emit = defineEmits(['delete', 'edit'])
             {{ note.judul }}
           </h3>
           <p class="text-sm text-gray-600 whitespace-pre-line">
-            {{ note.isi }}
+            {{ note.isi_catatan }}
           </p>
         </div>
+
         <div class="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-400">
-          <span>{{ note.tanggal || 'Hari ini' }}</span>
+          <span>{{ formatTanggal(note.updated_at) }}</span>
           <div class="flex gap-3">
             <button
               type="button"
               @click="emit('edit', note)"
               class="font-medium text-blue-600 hover:underline"
               >
-              Edit
+              Ubah
             </button>
             <button
               type="button"
@@ -50,12 +60,12 @@ const emit = defineEmits(['delete', 'edit'])
         </div>
       </div>
     </div>
-    
+
     <div
       v-else
       class="rounded-lg border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500"
       >
-      Belum ada catatan yang ditemukan.
+      gak ada catatan yang ditemuin
     </div>
   </div>
 </template>
