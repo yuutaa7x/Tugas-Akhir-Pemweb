@@ -1,6 +1,6 @@
-﻿# Student Mini Notes
+﻿# Mini Notes
 
-Aplikasi web catatan kuliah minimalis berbasis Full-Stack TypeScript, Edge Serverless, dan Cloudflare Architecture. Tanpa autentikasi, tanpa kategori, dan tanpa bookmark—buka langsung pakai.
+Aplikasi web catatan minimalis berbasis Full-Stack TypeScript, Edge Serverless, dan Cloudflare Architecture. Tanpa autentikasi, tanpa kategori, dan tanpa bookmark—buka langsung pakai.
 
 > **Catatan versi:** Versi konsep sebelumnya (struktur terpisah `frontend/` & `backend/` dengan autentikasi JWT dan kategori) diarsipkan di branch [`old`](../../tree/old).
 
@@ -31,7 +31,7 @@ student-mini-notes/
 ├── worker/            # Backend Hono.js + D1 + Drizzle + Zod
 │   ├── index.ts       # Entrypoint Worker (Hono)
 │   └── db/schema.ts   # Skema database Drizzle
-├── migrations/        # Migrasi SQL D1
+├── migrations/         # Migrasi SQL D1
 ├── index.html
 ├── vite.config.ts
 ├── wrangler.jsonc     # Konfigurasi Worker & Static Assets
