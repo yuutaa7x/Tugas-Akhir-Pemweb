@@ -1,282 +1,324 @@
-import { Hono } from "hono";
-import { zValidator } from "@hono/zod-validator";
-import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
-import { and, asc, eq, like, or, sql } from "drizzle-orm";
-import { notesTable } from "./db/schema";
+/// <reference types="@cloudflare/workers-types" />
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 
-type Bindings = {
-  DB: D1Database;
-  ASSETS: Fetcher;
-};
+type Env = {
+  Bindings: { DB: D1Database };
+  Variables: { deviceId: string };
+}
 
-type Variables = {
-  deviceId: string;
-};
+const app = new Hono<Env>();
 
-const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const deviceIdSchema = z.string().uuid();
-
-const createNoteSchema = z.object({
-  judul: z.string().trim().min(1, "Judul wajib diisi").max(200),
-  isiCatatan: z.string().trim().min(1, "Isi catatan wajib diisi"),
-});
-
-const updateNoteSchema = z.object({
-  judul: z.string().trim().min(1).max(200).optional(),
-  isiCatatan: z.string().trim().min(1).optional(),
-});
-
-const reorderSchema = z.object({
-  orderedIds: z.array(z.number().int().positive()).min(1),
-});
-
-const restoreSchema = z.object({
-  mode: z.enum(["merge", "replace"]).default("merge"),
-  notes: z.array(
-    z.object({
-      judul: z.string().trim().min(1).max(200),
-      isiCatatan: z.string().trim().min(1),
-      position: z.number().int().min(0).optional(),
-      createdAt: z.string().optional(),
-      updatedAt: z.string().optional(),
-    })
-  ),
-});
-
-// Middleware validasi header X-Device-Id untuk semua /api/notes*
-const requireDeviceId = async (c: any, next: () => Promise<void>) => {
-  const parsed = deviceIdSchema.safeParse(c.req.header("X-Device-Id"));
-  if (!parsed.success) {
-    return c.json(
-      { error: "Header X-Device-Id (UUID) tidak valid atau kosong" },
-      400
-    );
+const requireDeviceId: MiddlewareHandler<Env> = async (c, next) => {
+  const id = c.req.header("X-Device-Id");
+  if (!id || !UUID_RE.test(id)) {
+    return c.json({ error: "Header X-Device-Id (UUID Header) Tidak Valid/Kosong"},
+    400);
   }
-  c.set("deviceId", parsed.data);
+  c.set("deviceId", id);
   await next();
+};
+
+const noteId = (c: Context<Env>) => {
+  const id = Number(c.req.param("id"));
+  return Number.isInteger(id) && id > 0 ? id : null;
 };
 
 app.use("/api/notes", requireDeviceId);
 app.use("/api/notes/*", requireDeviceId);
 
-// Cek koneksi API & status D1
 app.get("/api/testing", async (c) => {
   try {
     await c.env.DB.prepare("SELECT 1").first();
-    return c.json({ status: "ok", db: "connected" });
+    return c.json({ status: "ok", db: "connected"});
   } catch (err) {
-    return c.json(
-      { status: "error", db: "disconnected", message: String(err) },
-      500
-    );
+    return c.json({
+      status: "error", db: "disconnected", message: String(err)
+    }, 500);
   }
 });
 
-// Backup semua catatan milik device sebagai JSON
-app.get("/api/notes/backup", async (c) => {
-  const db = drizzle(c.env.DB);
+app.get("/api/notes", async (c) => {
+  const deviceId = c.get("deviceId");
+  const { results } = await c.env.DB
+    .prepare("SELECT * FROM notes WHERE device_id = ? ORDER BY position ASC, id ASC")
+    .bind(deviceId)
+    .all();
+  return c.json(results);
+});
+
+app.post("/api/notes", async (c) => {
   const deviceId = c.get("deviceId");
 
-  const notes = await db
-    .select({
-      judul: notesTable.judul,
-      isiCatatan: notesTable.isiCatatan,
-      position: notesTable.position,
-      createdAt: notesTable.createdAt,
-      updatedAt: notesTable.updatedAt,
-    })
-    .from(notesTable)
-    .where(eq(notesTable.deviceId, deviceId))
-    .orderBy(asc(notesTable.position), asc(notesTable.id));
+  let body: unknown;
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: "Body harus JSON yang valid." }, 400);
+  }
+  if (typeof body !== "object" || body === null) {
+    return c.json({ error: "Body harus objek" }, 400);
+  }
+  const { judul, isi_catatan } = body as {
+    judul?: unknown;
+    isi_catatan?: unknown;
+  };
+  if (typeof judul !== "string" || !judul.trim() || judul.trim().length > 200) {
+    return c.json({ error: "judul wajib di isi, tidak boleh kosong, dan maksimal 200 karakter" }, 400);
+  }
+  if (typeof isi_catatan !== "string" || !isi_catatan.trim()) {
+    return c.json({ error: "isi catatan wajib ada. jika tidak ada, tidak valid."}, 400);
+  }
 
+  const maxRow = await c.env.DB
+    .prepare("SELECT coalesce(max(position), -1) AS maxPos FROM notes WHERE device_id = ?")
+    .bind(deviceId)
+    .first<{ maxPos: number }>();
+
+  const now = new Date().toISOString();
+  const created = await c.env.DB
+    .prepare(
+      `INSERT INTO notes (device_id, judul, isi_catatan, position, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?) RETURNING *`
+    )
+    .bind(deviceId, judul.trim(), isi_catatan.trim(), (maxRow?.maxPos ?? -1) + 1, now, now)
+    .first();
+  return c.json(created, 201);
+})
+
+app.get("/api/notes/backup", async (c) => {
+  const deviceId = c.get("deviceId");
+  const { results } = await c.env.DB
+    .prepare(
+      `SELECT judul, isi_catatan, position, created_at, updated_at
+      FROM notes WHERE device_id = ?
+      ORDER BY position ASC, id ASC`
+    )
+    .bind(deviceId)
+    .all()
   return c.json({
     version: 1,
-    exportedAt: new Date().toISOString(),
-    notes,
+    exported_at: new Date().toISOString(),
+    notes: results,
   });
 });
 
-// Restore catatan dari JSON (mode: merge | replace)
-app.post("/api/notes/restore", zValidator("json", restoreSchema), async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const { mode, notes } = c.req.valid("json");
-  const now = new Date().toISOString();
+type RestoreNote = {
+  judul: string;
+  isi_catatan: string;
+  position?: number;
+  created_at?: string;
+  updated_at?: string;
+};
 
+app.post("/api/notes/restore", async (c) => {
+  const deviceId = c.get("deviceId");
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Body harus JSON yang Valid" }, 400);
+  }
+  if (typeof body !== "object" || body === null) {
+    return c.json({ error: "Body harus berbentuk Objek"}, 400);
+  }
+  const { mode = "merge", notes } = body as { mode?: unknown; notes?: unknown };
+  if (mode !== "merge" && mode !== "replace") {
+    return c.json({ error: 'mode harus "merge" / "replace"' }, 400);
+  }
+  if (!Array.isArray(notes)) {
+    return c.json({ error: "notes harus berbentuk array data" }, 400);
+  }
+  const rows: RestoreNote[] = [];
+  for (const item of notes) {
+    if (typeof item !== "object" || item === null) {
+      return c.json({ error: "setiap catatan harus berbentuk object"}, 400);
+    }
+    const n = item as Record<string, unknown>;
+    if (typeof n.judul !== "string" || !n.judul.trim() || n.judul.trim().length > 200) {
+      return c.json({ error: "judul catatan tidak valid" }, 400);
+    }
+    if (typeof n.isi_catatan !== "string" || !n.isi_catatan.trim()) {
+      return c.json({ error: "isi catatan tidak valid" }, 400);
+    }
+    if (n.created_at !== undefined && typeof n.created_at !== "string") {
+      return c.json({ error: "created_at harus teks"}, 400);
+    }
+    rows.push({
+      judul: n.judul.trim(),
+      isi_catatan: n.isi_catatan.trim(),
+      created_at: n.created_at as string | undefined,
+      updated_at: n.updated_at as string | undefined,
+    });
+  }
+  const now = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [];
   if (mode === "replace") {
-    const ops = [
-      db.delete(notesTable).where(eq(notesTable.deviceId, deviceId)),
-      ...notes.map((n, idx) =>
-        db.insert(notesTable).values({
-          deviceId,
-          judul: n.judul,
-          isiCatatan: n.isiCatatan,
-          position: idx,
-          createdAt: n.createdAt ?? now,
-          updatedAt: n.updatedAt ?? now,
-        })
-      ),
-    ];
-    await db.batch(ops as [typeof ops[0], ...typeof ops[0][]]);
-    return c.json({ message: "Restore (replace) berhasil", count: notes.length });
-  }
-
-  // mode: merge
-  const [{ maxPos }] = await db
-    .select({ maxPos: sql<number>`coalesce(max(${notesTable.position}), -1)` })
-    .from(notesTable)
-    .where(eq(notesTable.deviceId, deviceId));
-
-  if (notes.length > 0) {
-    const inserts = notes.map((n, idx) =>
-      db.insert(notesTable).values({
-        deviceId,
-        judul: n.judul,
-        isiCatatan: n.isiCatatan,
-        position: maxPos + 1 + idx,
-        createdAt: n.createdAt ?? now,
-        updatedAt: n.updatedAt ?? now,
-      })
+    statements.push(
+      c.env.DB.prepare("DELETE FROM notes WHERE device_id = ?").bind(deviceId)
     );
-    await db.batch(inserts as [typeof inserts[0], ...typeof inserts[0][]]);
   }
-
-  return c.json({ message: "Restore (merge) berhasil", count: notes.length });
-});
-
-// Simpan urutan baru (re-ordering)
-app.patch("/api/notes/reorder", zValidator("json", reorderSchema), async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const { orderedIds } = c.req.valid("json");
-  const now = new Date().toISOString();
-
-  const updates = orderedIds.map((id, index) =>
-    db
-      .update(notesTable)
-      .set({ position: index, updatedAt: now })
-      .where(and(eq(notesTable.id, id), eq(notesTable.deviceId, deviceId)))
-  );
-
-  await db.batch(updates as [typeof updates[0], ...typeof updates[0][]]);
-  return c.json({ message: "Urutan catatan berhasil disimpan" });
-});
-
-// List semua catatan (urut position ASC, dukung ?q=)
-app.get("/api/notes", async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const q = c.req.query("q")?.trim();
-
-  const whereClause = q
-    ? and(
-        eq(notesTable.deviceId, deviceId),
-        or(
-          like(notesTable.judul, `%${q}%`),
-          like(notesTable.isiCatatan, `%${q}%`)
-        )
+  let base = 0;
+  if (mode === "merge") {
+    const maxRow = await c.env.DB
+      .prepare("SELECT coalesce(max(position), -1) AS maxPos FROM notes WHERE device_id = ?")
+      .bind(deviceId)
+      .first<{ maxPos: number }>();
+    base = (maxRow?.maxPos ?? -1) + 1;
+  }
+  rows.forEach((n, index) => {
+    statements.push(
+      c.env.DB.prepare(
+        `INSERT INTO notes (device_id, judul, isi_catatan, position, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)`
+      ).bind(
+        deviceId,
+        n.judul,
+        n.isi_catatan,
+        mode === "replace" ? index : base + index,
+        n.created_at ?? now,
+        n.updated_at ?? now
       )
-    : eq(notesTable.deviceId, deviceId);
-
-  const notes = await db
-    .select()
-    .from(notesTable)
-    .where(whereClause)
-    .orderBy(asc(notesTable.position), asc(notesTable.id));
-
-  return c.json(notes);
+    );
+  });
+  if (statements.length > 0) await c.env.DB.batch(statements);
+  return c.json({ message: `Restore (${mode}) Berhasil`, count: rows.length});
 });
 
-// Detail satu catatan
 app.get("/api/notes/:id", async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const id = Number(c.req.param("id"));
+  const id = noteId(c);
+  if (id === null) return c.json({ error: "ID Catatan tidak valid, atau catatan tersebut tidak ada."}, 400);
 
-  if (!Number.isInteger(id) || id <= 0) {
-    return c.json({ error: "ID catatan tidak valid" }, 400);
-  }
+  const note = await c.env.DB
+    .prepare("SELECT * FROM notes WHERE id = ? AND device_id = ?")
+    .bind(id, c.get("deviceId"))
+    .first();
 
-  const [note] = await db
-    .select()
-    .from(notesTable)
-    .where(and(eq(notesTable.id, id), eq(notesTable.deviceId, deviceId)))
-    .limit(1);
-
-  if (!note) return c.json({ error: "Catatan tidak ditemukan" }, 404);
+  if (!note) return c.json({ error: "Catatan tidak ditemukan/tidak ada." }, 404);
   return c.json(note);
 });
 
-// Tambah catatan baru
-app.post("/api/notes", zValidator("json", createNoteSchema), async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const { judul, isiCatatan } = c.req.valid("json");
+app.put("/api/notes/:id", async (c) => {
+  const id = noteId(c);
+  if (id === null) return c.json({ error: "Id Catatan tidak valid, atau catatan tersebut tidak ada." }, 400);
 
-  const [{ maxPos }] = await db
-    .select({ maxPos: sql<number>`coalesce(max(${notesTable.position}), -1)` })
-    .from(notesTable)
-    .where(eq(notesTable.deviceId, deviceId));
-
-  const now = new Date().toISOString();
-  const [created] = await db
-    .insert(notesTable)
-    .values({
-      deviceId,
-      judul,
-      isiCatatan,
-      position: maxPos + 1,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-
-  return c.json(created, 201);
-});
-
-// Perbarui catatan
-app.put("/api/notes/:id", zValidator("json", updateNoteSchema), async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const id = Number(c.req.param("id"));
-
-  if (!Number.isInteger(id) || id <= 0) {
-    return c.json({ error: "ID catatan tidak valid" }, 400);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Body harus JSON yang Valid." }, 400);
+  }
+  if (typeof body !== "object" || body === null) {
+    return c.json({ error: "Body harus berbentuk tipe data Objek" }, 400);
   }
 
-  const body = c.req.valid("json");
-  const [updated] = await db
-    .update(notesTable)
-    .set({
-      ...body,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(and(eq(notesTable.id, id), eq(notesTable.deviceId, deviceId)))
-    .returning();
+  const { judul, isi_catatan } = body as { judul?: unknown; isi_catatan?: unknown; };
+  const sets: string[] = [];
+  const values: (string | number)[] = [];
 
-  if (!updated) return c.json({ error: "Catatan tidak ditemukan" }, 404);
+  if (judul !== undefined) {
+    if(typeof judul !== "string" || !judul.trim() || judul.trim().length > 200) {
+      return c.json({ error: "Judul tidak valid, dan maksimal 200 Karakter." }, 400);
+    }
+    sets.push("judul = ?");
+    values.push(judul.trim());
+  }
+  if(isi_catatan !== undefined) {
+    if (typeof isi_catatan !== "string" || !isi_catatan.trim()) {
+      return c.json({ error: "isi catatan tidak valid." }, 400);
+    }
+    sets.push("isi_catatan = ?");
+    values.push(isi_catatan.trim());
+  }
+  if (sets.length === 0) {
+    return c.json({ error: "Tidak ada field untuk di ubah."}, 400);
+  }
+
+  const updated = await c.env.DB
+    .prepare(
+      `UPDATE notes SET ${sets.join(", ")}, updated_at = ?
+       WHERE id = ? AND device_id = ? RETURNING *`
+    )
+    .bind(...values, new Date().toISOString(), id, c.get("deviceId"))
+    .first();
+
+  if (!updated) return c.json({ error: "Catatan tidak di temukan/tidak ada"}, 404);
   return c.json(updated);
-});
+})
 
-// Hapus catatan
 app.delete("/api/notes/:id", async (c) => {
-  const db = drizzle(c.env.DB);
-  const deviceId = c.get("deviceId");
-  const id = Number(c.req.param("id"));
+  const id = noteId(c);
+  if (id === null) return c.json({ error: "ID catatan tidak valid/tidak ada!" }, 400);
 
-  if (!Number.isInteger(id) || id <= 0) {
-    return c.json({ error: "ID catatan tidak valid" }, 400);
-  }
-
-  const [deleted] = await db
-    .delete(notesTable)
-    .where(and(eq(notesTable.id, id), eq(notesTable.deviceId, deviceId)))
-    .returning();
+  const deleted = await c.env.DB
+    .prepare("DELETE FROM notes WHERE id = ? AND device_id = ? RETURNING id")
+    .bind(id, c.get("deviceId"))
+    .first<{ id: number }>();
 
   if (!deleted) return c.json({ error: "Catatan tidak ditemukan" }, 404);
-  return c.json({ message: "Catatan berhasil dihapus", id: deleted.id });
+  return c.json({ message: "Catatan berhasil dihapus.", id: deleted.id });
+})
+
+app.patch("/api/notes/reorder", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Body harus JSON yang Valid" }, 400);
+  }
+  const ids = (body as { ids?: unknown })?.ids;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    !ids.every((n) => Number.isInteger(n) && n > 0)
+  ) {
+    return c.json({ error: "ids harus berbentuk array angka positif." }, 400);
+  }
+  const now = new Date().toISOString();
+  const deviceId = c.get("deviceId");
+
+  const statements = ids.map((id, index) =>
+    c.env.DB
+    .prepare("UPDATE notes SET position = ?, updated_at = ? WHERE id = ? AND device_id = ?")
+    .bind(index, now, id, deviceId)
+                            );
+
+  await c.env.DB.batch(statements);
+  return c.json({ message: "Urutan Catatan Berhasil disimpan" }, 200);
 });
 
-export default app;
+export default app
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

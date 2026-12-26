@@ -20,8 +20,7 @@ Aplikasi ini menyediakan media mencatat yang ringan, cepat, dan bebas distraksi 
 - **Frontend:** Vue 3 (Composition API), Tailwind CSS
 - **Backend:** Hono.js
 - **Runtime & Hosting:** Cloudflare Workers (1 Worker dengan Static Assets)
-- **Database & ORM:** Cloudflare D1 (SQLite Edge) & Drizzle ORM
-- **Validasi:** Zod Validator
+- **Database:** Cloudflare D1
 
 ## Struktur Proyek (Monorepo — 1 Worker)
 
